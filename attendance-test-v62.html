@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://cdn.jsdelivr.net; img-src data: blob:; media-src 'self' blob:; base-uri 'none'; form-action https://script.google.com https://script.googleusercontent.com https://accounts.google.com">
+<title>DLIC | Face verification test</title>
+<style>
+.field{display:block;font-weight:650;font-size:.9rem;margin:14px 0 6px}.data-input{display:block;width:100%;border:1px solid #b8cbd9;border-radius:9px;padding:11px 12px;font:inherit;color:#172c3e}form button{margin-top:12px} .field-desc{color:#526879;font-size:.83rem;margin:4px 0 10px}
+:root{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#172c3e;background:#eff4f7;color-scheme:light}
+*{box-sizing:border-box}body{margin:0}main{max-width:680px;padding:16px;margin:auto}header{background:#143e5e;color:white;border-radius:16px;padding:22px;margin-bottom:14px}h1{font-size:clamp(19px,4vw,25px);line-height:1.3;margin:0 0 8px}header p{font-size:.9rem;color:#d5e6f0;margin:0}
+section{border:1px solid #d4e1e9;background:#fff;border-radius:16px;padding:20px;margin-bottom:14px}h2{font-size:1.14rem;margin:0 0 10px}p{margin:8px 0 12px}.muted{font-size:.89rem;color:#526879}
+label{display:flex;align-items:flex-start;gap:9px;font-size:.9rem;margin:12px 0}label input{margin-top:5px;flex:none}
+button{width:100%;border:0;border-radius:9px;padding:12px 8px;min-height:46px;font:inherit;font-weight:700;cursor:pointer;color:white;background:#16476c;overflow-wrap:anywhere}
+button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid #78b8f3;outline-offset:2px}
+button.green{background:#137a58}button.secondary{background:#e3edf5;color:#183e5c}.actions{display:grid;gap:8px;margin:12px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.video-wrap{position:relative;margin:12px 0;max-width:430px;margin-inline:auto}video{width:100%;max-height:50vh;object-fit:contain;background:#1c2932;border-radius:12px;display:block;transform:scaleX(-1)}[hidden]{display:none!important}
+.status{border-radius:10px;background:#eaf2fa;color:#204d70;padding:13px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:48px}.status.ok{background:#e5f5eb;color:#116044}.status.err{background:#fff0ef;color:#9f2c2c}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.metric{background:#f1f6f9;border:1px solid #dfe8ed;border-radius:10px;padding:12px}.metric small{display:block;color:#556979;font-size:.81rem}.metric strong{display:block;overflow-wrap:anywhere;margin-top:3px;font-size:.96rem}
+a{color:#145b87}@media(max-width:380px){main{padding:10px}section{padding:14px}.actions{grid-template-columns:1fr}}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+</head>
+<body>
+<main>
+<header><h1>DOCTORS LABORATORIES AND IMAGING CENTRE</h1><p>Version 6.2 · Private database transport test</p></header>
+<section>
+<h2>Face verification test</h2>
+<p class="muted">Test only with your own face. The numerical face descriptor stays in this page's memory and is discarded when you clear it or leave. This page does not collect employee credentials or send face images/descriptors. The separate test submission can send GPS and client-reported diagnostic results to your own private backend only. The browser downloads the face library and model files from a public CDN.</p>
+<label><input id="consent" type="checkbox"><span>I consent to testing my own face in this temporary session.</span></label>
+<button id="load" class="secondary">1. LOAD FACE MODELS</button>
+<div class="metrics">
+<div class="metric"><small>Face models</small><strong id="modelState">Not loaded</strong></div>
+<div class="metric"><small>Demo reference</small><strong id="refState">Not registered</strong></div>
+</div>
+<button id="detect" class="secondary" disabled>2. TEST FACE DETECTION</button><div class="actions"><button id="register" class="green" disabled>3. REGISTER MY FACE</button><button id="verify" disabled>4. VERIFY MY FACE</button><button id="blinkTest" disabled>5. TEST BLINK SEPARATELY</button><button id="stop" class="secondary" disabled>STOP CAMERA</button><button id="reset" class="secondary">CLEAR TEST FACE</button></div>
+<div class="video-wrap" id="videoBox" hidden><video id="preview" autoplay playsinline muted aria-label="Local camera preview"></video></div>
+<div id="status" class="status" role="status" aria-live="polite">Confirm consent, then load the face models.</div>
+</section>
+<section>
+<h2>Test result</h2>
+<div class="metrics">
+<div class="metric"><small>Face detection</small><strong id="detected">Not tested</strong></div><div class="metric"><small>Detection score / input</small><strong id="confidence">—</strong></div><div class="metric"><small>Eye ratio</small><strong id="eyeValue">—</strong></div><div class="metric"><small>Blink check</small><strong id="blink">Not tested</strong></div>
+<div class="metric"><small>Face match</small><strong id="match">Not tested</strong></div>
+<div class="metric"><small>Face distance</small><strong id="distance">—</strong></div>
+<div class="metric"><small>Camera</small><strong id="camera">Not started</strong></div>
+</div>
+<p class="muted">Independent Face/Blink diagnostics are not attendance approval. The combined test repeats both in the same camera session, but the server cannot trust browser-reported biometric or GPS evidence for production. The 0.50 face-distance threshold is provisional; false accepts and false rejects are possible.</p>
+<p><a href="./">Back to camera diagnostic</a></p>
+</section>
+<section>
+<h2>Combined GPS + face test</h2>
+<p class="muted">After temporary face registration, prepare one test record for DLIC0004. Face match and a basic blink are repeated in a single camera session before GPS. The backend recalculates the geofence and saves only the diagnostic record. No real attendance or biometric proof is produced.</p>
+<label><input type="checkbox" id="gpsConsent"><span>I consent to sending my current GPS coordinates and client test results to my private Apps Script backend. The test sheet retains distance and accuracy, not the coordinates.</span></label>
+<div class="actions"><button id="prepareIn" class="green" disabled>PREPARE TEST IN</button><button id="prepareOut" disabled>PREPARE TEST OUT</button></div>
+<div class="metrics"><div class="metric"><small>GPS test</small><strong id="gpsState">Not prepared</strong></div><div class="metric"><small>Prepared action</small><strong id="pendingState">None</strong></div></div>
+<div id="submitMsg" class="status" role="status" aria-live="polite">Register your own test face first. Only submit to the Apps Script URL you deployed yourself.</div>
+<label class="field" for="backendUrl">Private backend /exec URL</label><input id="backendUrl" class="data-input" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+<p class="field-desc">Paste your V6.2 backend link. Open it directly in another tab first and check BACKEND READY while signed into your new Gmail account.</p>
+<form id="sendForm" method="post" target="_blank" rel="noopener">
+<label class="field" for="testCode">V6.2 temporary test code</label><input class="data-input" id="testCode" name="test_code" type="password" autocomplete="off" required minlength="20" maxlength="80" placeholder="Test code, NOT Google password or real employee PIN">
+<input type="hidden" name="action" id="postAction">
+<input type="hidden" name="lat" id="postLat"><input type="hidden" name="lng" id="postLng"><input type="hidden" name="accuracy" id="postAccuracy">
+<input type="hidden" name="face_result" id="postFace"><input type="hidden" name="blink_result" id="postBlink">
+<button id="sendTest" type="submit" disabled>SUBMIT TEST RECORD</button>
+</form>
+<p class="muted">A new tab will display the backend receipt. A local PASS is not evidence that a sheet write succeeded. If Google rejects the cross-site POST, do not loosen deployment access; report the error.</p>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const weights='https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights';
+const threshold=0.50;
+let modelsReady=false,modelPromise=null,reference=null,stream=null,phase='idle',serial=0,watchdog=null,pending=null;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function say(txt,kind='info'){$('status').textContent=txt;$('status').className='status '+kind;}
+function refresh(){
+  const consent=$('consent').checked,idle=phase==='idle';
+  $('load').disabled=!consent||!idle||modelsReady;
+  $('detect').disabled=!consent||!idle||!modelsReady;
+  $('blinkTest').disabled=!consent||!idle||!modelsReady;
+  $('register').disabled=!consent||!idle||!modelsReady;
+  $('verify').disabled=!consent||!idle||!modelsReady||!reference;
+  $('stop').disabled=phase!=='camera';
+  if($('prepareIn')) {
+    const ready=consent&&idle&&modelsReady&&Boolean(reference)&&$('gpsConsent').checked;
+    $('prepareIn').disabled=!ready;$('prepareOut').disabled=!ready;
+    $('sendTest').disabled=!idle||!pending||Date.now()>pending.expires||!$('gpsConsent').checked;
+  }
+  $('refState').textContent=reference?'Registered for this session':'Not registered';
+}
+function discardPending(){pending=null;$('pendingState').textContent='None';$('gpsState').textContent='Not prepared';$('postAction').value='';$('postLat').value='';$('postLng').value='';$('postAccuracy').value='';$('postFace').value='';$('postBlink').value='';refresh();}
+function eraseReference(){
+  discardPending();
+  if(reference)reference.fill(0);
+  reference=null;
+  $('blink').textContent='Not tested';$('match').textContent='Not tested';$('distance').textContent='—';
+  refresh();
+}
+function closeCamera(){
+  clearTimeout(watchdog);watchdog=null;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  $('preview').srcObject=null;$('videoBox').hidden=true;
+  $('camera').textContent='Stopped';
+}
+function cancelCamera(msg='Camera stopped.'){
+  serial++;closeCamera();if(phase==='camera')phase='idle';discardPending();refresh();say(msg);
+}
+async function loadModels(){
+  if(phase!=='idle'||!$('consent').checked||modelsReady)return;
+  phase='loading';refresh();$('modelState').textContent='Loading';say('Downloading face models. Keep this tab open.');
+  let t;
+  try{
+    if(!window.faceapi)throw Error('Face library unavailable. Check internet access and reload.');
+    if(!modelPromise)modelPromise=Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(weights),
+      faceapi.nets.faceLandmark68Net.loadFromUri(weights),
+      faceapi.nets.faceRecognitionNet.loadFromUri(weights)
+    ]).then(()=>{modelsReady=true;$('modelState').textContent='Ready';if(phase==='idle')refresh();}).catch(e=>{modelPromise=null;throw e;});
+    await Promise.race([modelPromise,new Promise((_,rej)=>{t=setTimeout(()=>rej(Error('Model loading timed out. Retry when internet is stable.')),90000);})]);
+    $('modelState').textContent='Ready';say('Models loaded. First tap TEST FACE DETECTION.','ok');
+  }catch(e){$('modelState').textContent=modelsReady?'Ready':'Failed / retry';say('Model error: '+(e.message||String(e)),'err');}
+  finally{clearTimeout(t);phase='idle';refresh();}
+}
+function eyeRatio(eye){
+  const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),w=d(eye[0],eye[3]);
+  return w>0?(d(eye[1],eye[5])+d(eye[2],eye[4]))/(2*w):0;
+}
+function faceDistance(a,b){return Math.sqrt(a.reduce((sum,v,i)=>sum+(v-b[i])**2,0));}
+function validateDescriptor(d){return d&&d.length===128&&Array.from(d).every(Number.isFinite);}
+function stopTracks(s){s.getTracks().forEach(t=>t.stop());}
+function ensureActive(token){if(token!==serial||phase!=='camera')throw Error('Test cancelled.');}
+async function requestCamera(token){
+  if(!window.isSecureContext||window.self!==window.top)throw Error('Open this HTTPS page directly, outside any embedded frame.');
+  const policy=document.permissionsPolicy||document.featurePolicy;
+  if(policy?.allowsFeature&&policy.allowsFeature('camera')===false)throw Error('Camera blocked by page policy.');
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera API unavailable.');
+  let timeout;
+  try{
+    const request=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480}}})
+      .then(s=>{if(token!==serial){stopTracks(s);throw Error('Camera request cancelled.');}return s;});
+    const s=await Promise.race([request,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Camera request timed out.')),25000);})]);
+    if(token!==serial){stopTracks(s);throw Error('Camera request cancelled.');}
+    stream=s;$('preview').srcObject=s;$('videoBox').hidden=false;await $('preview').play();ensureActive(token);$('camera').textContent='Live';
+  }finally{clearTimeout(timeout);}
+}
+async function waitFrame(token){
+  const end=performance.now()+5000;
+  while(!$('preview').videoWidth||!$('preview').videoHeight){
+    ensureActive(token);if(performance.now()>end)throw Error('Camera stream opened but no video frame is ready.');
+    await wait(100);
+  }
+}
+function opts(size){return new faceapi.TinyFaceDetectorOptions({inputSize:size,scoreThreshold:0.40});}
+async function detectFrame(token,needDescriptor=false){
+  ensureActive(token);
+  let result=[],size=416;
+  for(const candidate of [416,608]){
+    size=candidate;
+    const task=faceapi.detectAllFaces($('preview'),opts(size)).withFaceLandmarks();
+    result=await (needDescriptor?task.withFaceDescriptors():task);
+    ensureActive(token);
+    if(result.length!==0)break;
+  }
+  $('detected').textContent=result.length===1?'1 face detected':result.length===0?'No face detected':result.length+' faces detected';
+  const score=result.length===1?result[0].detection?.score:undefined;
+  $('confidence').textContent=(Number.isFinite(score)?score.toFixed(2):'—')+' / '+size;
+  return result;
+}
+async function detectAndCapture(token,needDescriptor){
+  const deadline=performance.now()+30000;
+  let stable=0,attempts=0;
+  say('Face detection in progress. Keep your whole face centered, about an arm’s length from the front camera.');
+  while(performance.now()<deadline){
+    const result=await detectFrame(token,false);attempts++;
+    if(result.length===1){
+      const eye=(eyeRatio(result[0].landmarks.getLeftEye())+eyeRatio(result[0].landmarks.getRightEye()))/2;
+      $('eyeValue').textContent=Number.isFinite(eye)?eye.toFixed(3):'—';
+      stable++;
+      say('One face detected. Hold still ('+stable+'/2).');
+      if(stable>=2){
+        if(!needDescriptor)return true;
+        const described=await detectFrame(token,true);
+        if(described.length===1&&validateDescriptor(described[0].descriptor))return Float32Array.from(described[0].descriptor);
+        stable=0;say('Face descriptor was not captured. Keep still and retry.');
+      }
+    }else{
+      stable=0;$('eyeValue').textContent='—';
+      say(result.length===0?'Detector found 0 faces (scan '+attempts+'). Move slightly closer or farther; keep the entire face visible.':'More than one face detected. Only your own face should be in view.');
+    }
+    await wait(120);
+  }
+  throw Error('Detection timed out. Last result: '+$('detected').textContent+'. Send the result panel only.');
+}
+async function blinkDiagnostic(token){
+  const deadline=performance.now()+45000;
+  let stage=0,open=[],base=0;
+  say('Look straight ahead with your eyes naturally open.');
+  while(performance.now()<deadline){
+    const faces=await detectFrame(token,false);
+    if(faces.length!==1){
+      stage=0;open=[];base=0;$('eyeValue').textContent='—';
+      say('Blink diagnostic: keep exactly one face centered.');
+    }else{
+      const lm=faces[0].landmarks;
+      const ear=(eyeRatio(lm.getLeftEye())+eyeRatio(lm.getRightEye()))/2;
+      $('eyeValue').textContent=Number.isFinite(ear)?ear.toFixed(3):'—';
+      if(stage===0){
+        if(Number.isFinite(ear)&&ear>=.10&&ear<=.65)open.push(ear);else open=[];
+        if(open.length>=3){
+          base=open.reduce((sum,x)=>sum+x,0)/open.length;stage=1;
+          say('Open-eye baseline measured. Slowly close both eyes and hold briefly.');
+        }
+      }else if(stage===1&&ear<base*.72){stage=2;say('Closed eyes detected. Open both eyes again.');}
+      else if(stage===2&&ear>=base*.85){
+        $('blink').textContent='PASS';return true;
+      }
+    }
+    await wait(100);
+  }
+  throw Error('Blink check timed out in stage '+(stage===0?'open-eye baseline':stage===1?'eyes closing':'eyes reopening')+'. Face matching is a separate test.');
+}
+async function run(mode){
+  if(phase!=='idle'||!modelsReady||!$('consent').checked||mode==='verify'&&!reference)return;
+  discardPending();phase='camera';const token=++serial;refresh();
+  $('detected').textContent='Scanning';$('confidence').textContent='—';$('eyeValue').textContent='—';$('camera').textContent='Requesting';
+  if(mode==='blink')$('blink').textContent='In progress';
+  if(mode==='register'||mode==='verify'){$('match').textContent='Not tested';$('distance').textContent='—';}
+  say('Allow front camera access.');
+  watchdog=setTimeout(()=>{if(token===serial){cancelCamera('Camera test timed out and has stopped. Retry.');if(mode==='blink')$('blink').textContent='Timed out';}},85000);
+  let descriptor=null;
+  try{
+    await requestCamera(token);await waitFrame(token);ensureActive(token);
+    if(mode==='detect'){
+      await detectAndCapture(token,false);ensureActive(token);
+      say('PASS: Single face detected. Now register your face; blink is a separate test.','ok');
+    }else if(mode==='blink'){
+      await blinkDiagnostic(token);ensureActive(token);
+      say('PASS: Basic blink sequence detected. No attendance saved.','ok');
+    }else{
+      descriptor=await detectAndCapture(token,true);ensureActive(token);
+      if(mode==='register'){
+        if(reference)reference.fill(0);
+        reference=descriptor;descriptor=null;
+        say('PASS: Temporary test face registered. Now tap VERIFY MY FACE.','ok');
+      }else{
+        const d=faceDistance(reference,descriptor);
+        $('distance').textContent=d.toFixed(3)+' (limit 0.50)';
+        const pass=d<=threshold;$('match').textContent=pass?'PASS':'FAIL';
+        say(pass?'PASS: Face match succeeded. Blink remains a separate test. No attendance saved.':'FAIL: Face did not match the reference.',pass?'ok':'err');
+      }
+    }
+  }catch(e){
+    if(token===serial){if(mode==='blink')$('blink').textContent='Not completed';say((e.name==='NotAllowedError'?'Camera permission denied: ':'')+(e.message||String(e)),'err');}
+  }finally{
+    if(descriptor&&typeof descriptor.fill==='function')descriptor.fill(0);
+    if(token===serial){serial++;closeCamera();phase='idle';refresh();}
+  }
+}
+function submitStatus(msg,kind='info'){$('submitMsg').textContent=msg;$('submitMsg').className='status '+kind;}
+function getGPS(){
+  return new Promise((resolve,reject)=>{
+    if(!navigator.geolocation){reject(Error('GPS API unavailable.'));return;}
+    navigator.geolocation.getCurrentPosition(p=>{
+      const {latitude:lat,longitude:lng,accuracy}=p.coords;
+      if(![lat,lng,accuracy].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lng)>180||accuracy<=0||accuracy>50){reject(Error('GPS error exceeds 50 m or location is invalid.'));return;}
+      resolve({lat,lng,accuracy});
+    },e=>reject(Error('Location unavailable: '+e.message)),{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  });
+}
+async function prepare(action){
+  if(phase!=='idle'||!modelsReady||!reference||!$('consent').checked||!$('gpsConsent').checked)return;
+  discardPending();phase='camera';const token=++serial;refresh();
+  $('blink').textContent='In progress';$('match').textContent='Not tested';$('distance').textContent='—';
+  $('camera').textContent='Requesting';submitStatus('Combined test in progress. Follow the camera instructions above.');
+  watchdog=setTimeout(()=>{if(token===serial){cancelCamera('Combined camera test timed out.');submitStatus('Timed out; prepare again.','err');}},85000);
+  let descriptor=null;
+  try{
+    await requestCamera(token);await waitFrame(token);ensureActive(token);
+    await blinkDiagnostic(token);ensureActive(token);
+    say('Blink detected. Hold still while comparing your face.');
+    descriptor=await detectAndCapture(token,true);ensureActive(token);
+    const d=faceDistance(reference,descriptor);$('distance').textContent=d.toFixed(3)+' (limit 0.50)';
+    if(d>threshold){$('match').textContent='FAIL';throw Error('Face did not match. Test record not prepared.');}
+    $('match').textContent='PASS';closeCamera();say('Local face and blink checks passed. Checking GPS now.','ok');
+    submitStatus('Requesting fresh GPS location.');const gps=await getGPS();ensureActive(token);
+    if(!$('gpsConsent').checked)throw Error('GPS consent withdrawn.');
+    pending={action,gps,expires:Date.now()+120000};
+    $('gpsState').textContent='Reported accuracy: '+gps.accuracy.toFixed(1)+' m';$('pendingState').textContent=action+' TEST — ready for 2 minutes';
+    submitStatus('Local checks passed. Enter your private backend URL and temporary test code, then tap SUBMIT TEST RECORD. The backend will validate the location.','ok');
+  }catch(e){if(token===serial){discardPending();submitStatus(e.message||String(e),'err');say('Test not prepared. See submission status.','err');}}
+  finally{if(descriptor&&typeof descriptor.fill==='function')descriptor.fill(0);if(token===serial){serial++;closeCamera();phase='idle';refresh();}}
+}
+$('prepareIn').addEventListener('click',()=>prepare('IN'));
+$('prepareOut').addEventListener('click',()=>prepare('OUT'));
+$('gpsConsent').addEventListener('change',()=>{if(!$('gpsConsent').checked){if(phase==='camera')cancelCamera('GPS consent withdrawn.');discardPending();}refresh();});
+$('sendForm').addEventListener('submit',e=>{
+  const endpoint=$('backendUrl').value.trim(),code=$('testCode').value;
+  if(!pending||Date.now()>pending.expires||!$('consent').checked||!$('gpsConsent').checked){
+    e.preventDefault();discardPending();submitStatus('Prepare a fresh test first.','err');return;
+  }
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)||!/^[-_A-Za-z0-9]{20,80}$/.test(code)){
+    e.preventDefault();submitStatus('Enter the valid private /exec URL and temporary V6.2 test code.','err');return;
+  }
+  $('sendForm').action=endpoint;
+  $('postAction').value=pending.action;$('postLat').value=String(pending.gps.lat);$('postLng').value=String(pending.gps.lng);$('postAccuracy').value=String(pending.gps.accuracy);
+  $('postFace').value='CLIENT_PASS';$('postBlink').value='CLIENT_PASS';
+  submitStatus('Test request submitted to a new tab. Confirm TEST RECORD SAVED in the backend receipt; submission alone does not confirm a write.');
+  // Clear volatile submission data after the browser serializes the POST.
+  setTimeout(()=>{discardPending();$('testCode').value='';},600);
+});
+setInterval(()=>{if(pending&&Date.now()>pending.expires){discardPending();submitStatus('Prepared test expired. Prepare a fresh one.','err');}},1000);
+$('consent').addEventListener('change',()=>{
+  if(!$('consent').checked){if(phase==='camera')cancelCamera('Consent withdrawn.');eraseReference();say('Consent withdrawn; temporary face cleared.');}refresh();
+});
+$('load').addEventListener('click',loadModels);
+$('detect').addEventListener('click',()=>run('detect'));
+$('blinkTest').addEventListener('click',()=>run('blink'));
+$('register').addEventListener('click',()=>run('register'));
+$('verify').addEventListener('click',()=>run('verify'));
+$('stop').addEventListener('click',()=>{cancelCamera('Camera stopped.');if($('blink').textContent==='In progress')$('blink').textContent='Not completed';});
+$('reset').addEventListener('click',()=>{if(phase==='camera')cancelCamera();eraseReference();say('Temporary face cleared.','ok');});
+window.addEventListener('pagehide',()=>{cancelCamera();eraseReference();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='camera')cancelCamera('Camera stopped when you left the tab.');});
+refresh();
+</script>
+</body>
+</html>
