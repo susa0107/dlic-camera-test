@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DLIC | Camera diagnostic</title>
+<style>
+:root{color-scheme:light;font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#182e40;background:#eff4f7}
+*{box-sizing:border-box}body{margin:0}main{max-width:680px;margin:auto;padding:16px}
+header{background:#143e5e;color:white;border-radius:16px;padding:22px 20px;margin:0 0 16px}
+h1{font-size:clamp(19px,4vw,25px);line-height:1.28;margin:0 0 8px}header p{color:#d6e8f2;margin:0;font-size:.9rem}
+section{background:white;border:1px solid #d5e1e8;border-radius:16px;padding:20px;margin-bottom:16px}
+h2{font-size:1.15rem;margin:0 0 10px}p{margin:8px 0 14px}.muted{color:#526879;font-size:.9rem}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}button{border:none;border-radius:9px;padding:12px 8px;min-height:48px;font:inherit;font-weight:700;cursor:pointer}
+button:focus-visible{outline:3px solid #89b8ed;outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+#start{background:#126c52;color:white}#stop{background:#e3edf4;color:#143e5e}
+video{width:100%;max-height:50vh;object-fit:contain;background:#172530;border-radius:10px;margin:8px 0 12px;display:block} [hidden]{display:none!important}
+.status{border-radius:10px;background:#edf4fa;color:#19476b;padding:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+.status.ok{background:#e4f5eb;color:#12603f}.status.err{background:#fff0ef;color:#992c2c}
+dl{margin:0}dl div{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e4ebee}dt{font-size:.9rem;color:#526879}dd{margin:0;max-width:60%;overflow-wrap:anywhere;text-align:right;font-weight:600}
+@media(max-width:350px){main{padding:10px}section{padding:14px}.actions{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>DOCTORS LABORATORIES AND IMAGING CENTRE</h1><p>Version 6 · Camera diagnostic only</p></header>
+<section>
+<h2>Front camera test</h2>
+<p class="muted">Allow camera access to see a local live preview. No image is captured, uploaded or saved. This test does not connect to the attendance database.</p>
+<div class="actions"><button id="start">TEST CAMERA</button><button id="stop" disabled>STOP CAMERA</button></div>
+<video id="preview" autoplay playsinline muted hidden aria-label="Local camera preview"></video>
+<div id="status" class="status" role="status" aria-live="polite">Ready. Tap TEST CAMERA.</div>
+</section>
+<section>
+<h2>Diagnostic details</h2>
+<dl>
+<div><dt>HTTPS / secure context</dt><dd id="secure">—</dd></div>
+<div><dt>Embedded iframe</dt><dd id="frame">—</dd></div>
+<div><dt>Camera policy</dt><dd id="policy">—</dd></div>
+<div><dt>Camera API</dt><dd id="api">—</dd></div>
+<div><dt>Camera result</dt><dd id="result">Not tested</dd></div>
+</dl>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let stream=null, session=0, timer=null;
+function show(msg,state='info'){$('status').textContent=msg;$('status').className='status '+state;}
+function diagnostic(){
+  let allowed='Unknown';
+  try{const policy=document.permissionsPolicy||document.featurePolicy;if(policy&&typeof policy.allowsFeature==='function')allowed=policy.allowsFeature('camera')?'Allowed':'Blocked';}catch(_){}
+  const info={secure:window.isSecureContext,frame:window.self!==window.top,allowed,api:typeof navigator.mediaDevices?.getUserMedia==='function'};
+  $('secure').textContent=info.secure?'Yes':'No';$('frame').textContent=info.frame?'Yes':'No';$('policy').textContent=info.allowed;$('api').textContent=info.api?'Available':'Unavailable';
+  return info;
+}
+function stopCamera(reason='',silent=false){
+  session++;
+  clearTimeout(timer);timer=null;
+  if(stream){for(const track of stream.getTracks())track.stop();stream=null;}
+  $('preview').srcObject=null;$('preview').hidden=true;
+  $('start').disabled=false;$('stop').disabled=true;
+  if(reason&&!silent){show(reason,'ok');$('result').textContent='Stopped';}
+}
+function explain(error){
+  const n=error?.name||'Error', m=error?.message||String(error);
+  let guidance='';
+  if(n==='NotAllowedError'||n==='SecurityError')guidance=' Check this site\u2019s camera permission and browser/OS privacy settings.';
+  if(n==='NotReadableError')guidance=' Close other apps using the camera and try again.';
+  if(n==='NotFoundError')guidance=' No usable camera was found.';
+  return n+': '+m+guidance;
+}
+async function startCamera(){
+  if(stream||$('start').disabled)return;
+  const info=diagnostic();
+  if(!info.secure||!info.api||info.allowed==='Blocked'){
+    $('result').textContent='Unavailable';show(!info.secure?'Camera requires HTTPS.' : info.allowed==='Blocked'?'Camera blocked by this page\u2019s permission policy. Open the site directly, outside an iframe.':'Camera API is unavailable in this browser.','err');return;
+  }
+  const token=++session;
+  $('start').disabled=true;$('stop').disabled=false;$('result').textContent='Requesting permission';show('Requesting permission. Choose Allow when your browser asks.');
+  let timeout;
+  try{
+    const request=navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480}}})
+      .then(s=>{if(token!==session){for(const track of s.getTracks())track.stop();throw new Error('Camera test cancelled.');}return s;});
+    const deadline=new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('Camera permission request timed out.')),25000);});
+    const acquired=await Promise.race([request,deadline]);
+    clearTimeout(timeout);
+    if(token!==session){for(const track of acquired.getTracks())track.stop();return;}
+    stream=acquired;
+    $('preview').srcObject=stream;$('preview').hidden=false;
+    await $('preview').play();
+    if(token!==session)return;
+    const track=stream.getVideoTracks()[0],settings=track?.getSettings?.()||{};
+    $('result').textContent='PASS — preview active';
+    show('PASS: Camera opened successfully.\n'+(settings.width&&settings.height?'Preview: '+settings.width+' × '+settings.height+'\n':'')+'For privacy the camera will stop automatically after 30 seconds.','ok');
+    timer=setTimeout(()=>{stopCamera('PASS: Camera test completed and camera stopped.');$('result').textContent='PASS — camera stopped';},30000);
+    track?.addEventListener('ended',()=>{if(token===session){stopCamera();$('result').textContent='Camera disconnected';show('Camera disconnected; run the test again.','err');}},{once:true});
+  }catch(error){
+    clearTimeout(timeout);
+    if(token!==session)return;
+    stopCamera();$('result').textContent='FAIL';show(explain(error),'err');diagnostic();
+  }
+}
+$('start').addEventListener('click',startCamera);
+$('stop').addEventListener('click',()=>{const passed=Boolean(stream);stopCamera(passed?'Preview stopped. No camera data saved.':'Camera request cancelled.');});
+window.addEventListener('pagehide',()=>stopCamera('',true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&($('start').disabled||stream))stopCamera('Camera stopped when the tab was hidden.');});
+diagnostic();
+</script>
+</body>
+</html>
